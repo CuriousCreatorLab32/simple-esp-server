@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32 Dashboard</title>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --text-color: #f8fafc;
+            --accent-color: #3b82f6;
+            --success-color: #22c55e;
+            --danger-color: #ef4444;
+            --border-color: #334155;
+        }
+
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 600px;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            background: var(--card-bg);
+            padding: 15px 20px;
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+        }
+
+        h1 {
+            font-size: 1.25rem;
+            margin: 0;
+        }
+
+        .connection-status {
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: bold;
+        }
+
+        .connection-status.connected {
+            background-color: rgba(34, 197, 94, 0.2);
+            color: var(--success-color);
+        }
+
+        .connection-status.disconnected {
+            background-color: rgba(239, 68, 68, 0.2);
+            color: var(--danger-color);
+        }
+
+        .controls {
+            margin-bottom: 20px;
+        }
+
+        .connect-btn {
+            background-color: var(--accent-color);
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.95rem;
+            width: 100%;
+            transition: opacity 0.2s;
+        }
+
+        .connect-btn:hover {
+            opacity: 0.9;
+        }
+
+        .grid-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .card {
+            background: var(--card-bg);
+            padding: 15px;
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .card h3 {
+            margin: 0 0 10px 0;
+            font-size: 0.95rem;
+            color: #94a3b8;
+        }
+
+        .value-display {
+            font-size: 1.5rem;
+            font-weight: bold;
+        }
+
+        .unit {
+            font-size: 0.85rem;
+            color: #94a3b8;
+        }
+
+        /* تنسيق زر التحكم بالـ LED */
+        .led-control {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .switch {
+            width: 50px;
+            height: 26px;
+            background-color: #475569;
+            border: none;
+            border-radius: 13px;
+            position: relative;
+            cursor: pointer;
+            transition: background-color 0.3s;
+            padding: 0;
+        }
+
+        .switch::after {
+            content: '';
+            position: absolute;
+            top: 3px;
+            right: 3px;
+            width: 20px;
+            height: 20px;
+            background-color: white;
+            border-radius: 50%;
+            transition: transform 0.3s;
+        }
+
+        .switch.on {
+            background-color: var(--success-color);
+        }
+
+        .switch.on::after {
+            transform: translateX(-24px);
+        }
+
+        footer {
+            text-align: center;
+            font-size: 0.8rem;
+            color: #64748b;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🚀 ESP32 Dashboard</h1>
+            <div id="status" class="connection-status disconnected">غير متصل</div>
+        </header>
+
+        <div class="controls">
+            <button class="connect-btn" onclick="checkConnection()">
+                📡 تحديث حالة الاتصال
+            </button>
+        </div>
+
+        <div class="grid-container">
+
+            <!-- الرطوبة -->
+            <div class="card">
+                <h3>💧 الرطوبة</h3>
+                <div class="value-display">
+                    <span id="humidity" class="sensor-value">---</span>
+                    <span class="unit">%</span>
+                </div>
+            </div>
+
+            <!-- الإضاءة -->
+            <div class="card">
+                <h3>💡 مستوى الإضاءة</h3>
+                <div class="value-display">
+                    <span id="light" class="sensor-value">---</span>
+                    <span class="unit">Lux</span>
+                </div>
+            </div>
+
+            <!-- التحكم في الـ LED (GPIO 2) -->
+            <div class="card">
+                <h3>🔌 تحكم GPIO 2 (LED)</h3>
+                <div class="led-control">
+                    <span id="led-label">إطفاء</span>
+                    <button id="led-switch" class="switch" onclick="toggleLED()"></button>
+                </div>
+            </div>
+        </div>
+        <div class="card">
+            <h3>📶 فحص شبكات Wi-Fi</h3>
+            <button
+                id="wifi-scan-btn"
+                class="connect-btn"
+                type="button"
+                onclick="scanWifi()">
+                ابدأ الفحص
+            </button>
+            <p id="wifi-scan-status" role="status" aria-live="polite"></p>
+            <ul id="wifi-results"></ul>
+        </div>
+
+        <footer>
+            <p>ESP32 Dashboard v1.0 - جميع الحقوق محفوظة</p>
+        </footer>
+    </div>
+
+    <script>
+        let ledState = false;
+
+        async function scanWifi() {
+            const button = document.getElementById('wifi-scan-btn');
+            const status = document.getElementById('wifi-scan-status');
+            const results = document.getElementById('wifi-results');
+
+            button.disabled = true;
+            status.textContent = 'جارٍ البحث عن الشبكات...';
+            results.replaceChildren();
+
+            try {
+                const response = await fetch('/wifi-scan', {
+                    method: 'POST'
+                });
+
+                if (!response.ok) {
+                    throw new Error('فشل الفحص');
+                }
+
+                const networks = await response.json();
+
+                if (!Array.isArray(networks)) {
+                    throw new Error('صيغة النتائج غير صحيحة');
+                }
+
+                if (networks.length === 0) {
+                    status.textContent = 'لم يتم العثور على شبكات.';
+                    return;
+                }
+
+                status.textContent = `تم العثور على ${networks.length} شبكة:`;
+
+                for (const network of networks) {
+                    const item = document.createElement('li');
+                    const name = network.ssid || '(شبكة مخفية)';
+                    const signal = Number.isFinite(network.rssi)
+                        ? ` — ${network.rssi} dBm`
+                        : '';
+
+                    item.textContent = name + signal;
+                    results.appendChild(item);
+                }
+            } catch (error) {
+                status.textContent = 'تعذر تنفيذ الفحص أو استلام النتائج.';
+                console.error('Wi-Fi scan error:', error);
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        async function toggleLED() {
+            const newState = ledState ? 'off' : 'on';
+            try {
+              const response = await fetch('/led', {
+                  method: 'POST',
+                  headers: {
+                      'Content-Type': 'application/x-www-form-urlencoded'
+                  },
+                  body: `state=${encodeURIComponent(newState)}`
+              });
+                if (response.ok) {
+                    ledState = !ledState;
+                    updateLedUI();
+                } else {
+                    console.error('فشل إرسال الأمر للسيرفر');
+                }
+            } catch (error) {
+                console.error('خطأ في الاتصال:', error);
+            }
+        }
+
+        function updateLedUI() {
+            const btn = document.getElementById('led-switch');
+            const label = document.getElementById('led-label');
+            if (ledState) {
+                btn.classList.add('on');
+                label.textContent = 'تشغيل';
+            } else {
+                btn.classList.remove('on');
+                label.textContent = 'إطفاء';
+            }
+        }
+
+        async function checkConnection() {
+            const statusDiv = document.getElementById('status');
+            try {
+                // إرسال طلب خفيف للتحقق من الاتصال
+                const response = await fetch('/');
+                if (response.ok) {
+                    statusDiv.textContent = 'متصل';
+                    statusDiv.className = 'connection-status connected';
+                } else {
+                    throw new Error();
+                }
+            } catch (e) {
+                statusDiv.textContent = 'غير متصل';
+                statusDiv.className = 'connection-status disconnected';
+            }
+        }
+
+        // فحص الاتصال أول ما تفتح الصفحة
+        window.onload = () => {
+            checkConnection();
+        };
+    </script>
+</body>
+</html>
